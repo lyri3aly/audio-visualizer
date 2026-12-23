@@ -4,18 +4,90 @@
 <head>
     <meta charset="UTF-8">
     <title>Audio Visualizer</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        canvas {
+            position: fixed;
+            display: block;
+            z-index: 1;
+        }
+
+        .controls {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+
+            z-index: 2;
+        }
+
+        input[type="file"] {
+            color: #444368;
+            font-family: "Georgia", sans-serif;
+            font-size: 14px;
+        }
+
+        input[type="file"]::file-selector-button {
+            background: transparent;
+            border-radius: 20px;
+            padding: 10px 18px;
+            margin-right: 12px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: 0.3s;
+            opacity: 0.7;
+        }
+
+        input[type="file"]::file-selector-button:hover {
+            background: #8c8bbb;
+            color: #ffffff;
+        }
+
+        audio {
+            background: transparent;
+            opacity: 0.8;
+        }
+    </style>
 </head>
 
 <body>
-    <input type="file" id="file" accept="audio/*">
-    <audio id="audio" controls></audio>
-    <canvas id="canvas" width="800" height="300"></canvas>
+    <div class="controls">
+        <input type="file" id="file" accept="audio/*">
+        <audio id="audio" controls></audio>
+    </div>
+    <canvas id="canvas"></canvas>
 
     <script>
         const file = document.getElementById("file"); // file uploader
         const audio = document.getElementById("audio"); // you play audio through this
         const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
         const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
+        const colors = ["#f9c6c9", "#f2c6de", "#dbcdf0", "#c6def1", "#c9e4de", "#faedcb", "#f7d9c4", "#e2cfc4", "#d2d2cf", "#e2e2df"] // a list of custom colours for a nice theme!!
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas);
 
         file.onchange = () => { // makes the function run whenever you upload a file
             if (!file.files.length) return; // only run if a file was selected
@@ -47,31 +119,59 @@
             audioCtx.resume();
         };
 
-        function spawnparticles() {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = 1 + Math.random() * 2 + energy / 60; // make energy later
+        function spawnparticles(energy) {
+            const angle = (particles.length * 0.2) % (Math.PI * 2); // no longer random to form rings
+            const speed = 1 + Math.random() * 2 + Math.pow(energy / 255, 2) * 12; // searched this up too
+
+            particles.push({
+                x: canvas.width / 2, y: canvas.height / 2, 
+                vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, // how fast in each direction, wow i love trig yay
+                size: Math.random() * 3 + 1, 
+                life: 200, maxLife: 200, // how long each particle exists for and they die
+                color: colors[Math.floor(Math.random() * colors.length)]
+            });
+
         }
 
         function draw() { // define a function called 'draw'
             analyzer.getByteFrequencyData(data);
 
-            ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
+            let total = 0; 
 
-            const barWidth = canvas.width / data.length; // define a bar width
-
-            ctx.fillStyle = "purple";
-
-            for (let i = 0; i < data.length; i++) { // loop through all frequencies in our data
-                ctx.fillStyle = `hsl(${i / data.length * 360 + 5}, 80%, 60%)`;
-                const height = (data[i] / 255) * canvas.height;
-
-                ctx.fillRect(
-                    i * barWidth,
-                    canvas.height - height,
-                    barWidth - 1,
-                    height
-                ); // create one bar!
+            for(let i = 0; i < data.length; i++) {
+                total += data[i]
             }
+
+            const energy = total / data.length;
+
+            const numParticles = Math.floor(Math.pow(energy / 255, 2) * 80); // yeah i searched this up idk how to do this with nonlinear
+
+            for(let i = 0; i < numParticles; i++) {
+                spawnparticles(energy);
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            for(let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.globalAlpha = p.life / p.maxLife;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.globalAlpha = 1;
             requestAnimationFrame(draw);
         }
     </script>
